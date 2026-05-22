@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230c0c1a'/%3E%3Ccircle cx='16' cy='18' r='10' fill='none' stroke='%236f5ef0' stroke-width='2.5'/%3E%3Ccircle cx='16' cy='18' r='1.5' fill='%236f5ef0'/%3E%3Cline x1='16' y1='18' x2='16' y2='11' stroke='%233dd6c0' stroke-width='2' stroke-linecap='round'/%3E%3Cline x1='16' y1='18' x2='22' y2='18' stroke='%23dde0ff' stroke-width='1.5' stroke-linecap='round'/%3E%3Crect x='13.5' y='5' width='5' height='2.5' rx='1.25' fill='%236f5ef0'/%3E%3C/svg%3E">
+  <title>Interval Timer</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:     #0c0c1a;
+      --card:   #12122a;
+      --border: #1c1c40;
+      --accent: #6f5ef0;
+      --teal:   #3dd6c0;
+      --text:   #dde0ff;
+      --muted:  #6668aa;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      min-height: 100vh;
+      min-height: 100dvh; /* dynamic viewport on mobile */
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 22px;
+      /* safe area for notched phones */
+      padding: max(24px, env(safe-area-inset-top))
+               max(24px, env(safe-area-inset-right))
+               max(24px, env(safe-area-inset-bottom))
+               max(24px, env(safe-area-inset-left));
+    }
+
+    h1 {
+      font-size: 0.72rem;
+      letter-spacing: 7px;
+      text-transform: uppercase;
+      color: var(--muted);
+      user-select: none;
+    }
+
+    /* ── Config ──────────────────────────────────── */
+    .config {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 40px;
+      padding: 9px 20px;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+    .config input {
+      width: 54px;
+      padding: 4px 6px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      color: var(--text);
+      font-size: 1rem;
+      text-align: center;
+      outline: none;
+      transition: border-color .2s;
+    }
+    .config input:focus { border-color: var(--accent); }
+
+    /* ── Ring ────────────────────────────────────── */
+    .ring-wrap {
+      position: relative;
+      width: 260px;
+      height: 260px;
+    }
+    .ring-wrap svg {
+      width: 100%;
+      height: 100%;
+      transform: rotate(-90deg);
+    }
+    .track        { fill: none; stroke: var(--border); }
+    .track-outer  { stroke-width: 10; }
+    .track-inner  { stroke-width:  6; }
+    .prog-outer {
+      fill: none; stroke: var(--accent);
+      stroke-width: 10; stroke-linecap: round;
+      transition: stroke-dashoffset .95s linear, stroke .6s;
+    }
+    .prog-inner {
+      fill: none; stroke: var(--teal);
+      stroke-width: 6; stroke-linecap: round;
+      transition: stroke-dashoffset .95s linear;
+    }
+
+    .ring-center {
+      position: absolute; inset: 0;
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      text-align: center; pointer-events: none;
+    }
+    .time-main {
+      font-size: 3.4rem;
+      font-weight: 200;
+      letter-spacing: 4px;
+      font-variant-numeric: tabular-nums;
+      line-height: 1;
+    }
+    .time-sub {
+      font-size: 0.65rem;
+      color: var(--muted);
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      margin-top: 8px;
+    }
+
+    /* ── Beat bars ───────────────────────────────── */
+    .beats {
+      display: flex;
+      gap: 18px;
+      align-items: flex-end;
+    }
+    .beat {
+      display: flex; flex-direction: column;
+      align-items: center; gap: 7px;
+    }
+    .beat-bar {
+      width: 30px;
+      border-radius: 4px;
+      background: var(--border);
+      position: relative;
+      overflow: hidden;
+      transition: background .35s;
+    }
+    .beat-bar::after {
+      content: '';
+      position: absolute; inset: 0;
+      background: linear-gradient(to top, rgba(0,0,0,.2), rgba(255,255,255,.06));
+    }
+    .beat-bar[data-s="15"], .beat-bar[data-s="45"] { height: 22px; }
+    .beat-bar[data-s="30"]                          { height: 40px; }
+
+    .beat-bar[data-s="15"].lit,
+    .beat-bar[data-s="45"].lit { background: var(--accent); }
+    .beat-bar[data-s="30"].lit { background: var(--teal);   }
+
+    .beat-bar.zap { animation: zap .35s ease-out; }
+    @keyframes zap {
+      0%   { transform: scaleY(1.5); filter: brightness(2); }
+      100% { transform: scaleY(1);   filter: brightness(1); }
+    }
+
+    .beat-label {
+      font-size: 0.62rem;
+      color: var(--muted);
+      letter-spacing: 1px;
+      user-select: none;
+    }
+
+    /* ── Controls ────────────────────────────────── */
+    .controls { display: flex; gap: 12px; }
+
+    .btn {
+      padding: 13px 32px;        /* ≥44px touch target height */
+      border: none; border-radius: 30px;
+      font-size: 0.82rem; font-weight: 600;
+      letter-spacing: 2px; text-transform: uppercase;
+      cursor: pointer; transition: all .2s;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+      user-select: none;
+    }
+    .btn-main {
+      background: var(--accent); color: #fff;
+      min-width: 120px;
+    }
+    .btn-main:hover {
+      background: #8070ff;
+      box-shadow: 0 4px 24px rgba(111,94,240,.55);
+      transform: translateY(-1px);
+    }
+    .btn-reset {
+      background: var(--card); color: var(--muted);
+      border: 1px solid var(--border);
+    }
+    .btn-reset:hover { background: var(--border); color: var(--text); }
+
+    /* ── Minute history dots ─────────────────────── */
+    .min-dots {
+      display: flex;
+      gap: 7px;
+      min-height: 10px;
+      flex-wrap: wrap;
+      justify-content: center;
+      max-width: 280px;
+    }
+    .min-dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: var(--accent);
+      opacity: .75;
+    }
+
+    /* ── Status ──────────────────────────────────── */
+    .status {
+      font-size: 0.75rem;
+      color: var(--muted);
+      letter-spacing: 2px;
+      min-height: 1.2em;
+      text-align: center;
+    }
+
+    /* ── Legend ──────────────────────────────────── */
+    .legend {
+      display: flex; gap: 18px;
+      font-size: 0.65rem;
+      color: var(--muted);
+      user-select: none;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    .legend-item { display: flex; align-items: center; gap: 5px; }
+    .legend-swatch {
+      width: 8px; height: 8px;
+      border-radius: 2px;
+    }
+
+    /* ── Responsive: small phones ─────────────────── */
+    @media (max-width: 380px) {
+      .ring-wrap { width: 210px; height: 210px; }
+      .time-main  { font-size: 2.7rem; }
+      body        { gap: 16px; }
+    }
+    @media (max-height: 680px) {
+      body { gap: 14px; }
+    }
+  </style>
+</head>
+<body>
+
+  <h1>Interval Timer</h1>
+
+  <div class="config">
+    <span>Duration</span>
+    <input type="number" id="minInput" value="1" min="1" max="99" inputmode="numeric">
+    <span>min</span>
+  </div>
+
+  <div class="ring-wrap">
+    <svg id="ringsvg" viewBox="0 0 260 260">
+      <circle class="track track-outer" cx="130" cy="130" r="116"/>
+      <circle class="prog-outer" id="progOuter" cx="130" cy="130" r="116"/>
+      <circle class="track track-inner" cx="130" cy="130" r="98"/>
+      <circle class="prog-inner" id="progInner" cx="130" cy="130" r="98"/>
+    </svg>
+    <div class="ring-center">
+      <div class="time-main" id="timeDisplay">01:00</div>
+      <div class="time-sub" id="timeSub">elapsed</div>
+    </div>
+  </div>
+
+  <div class="beats">
+    <div class="beat">
+      <div class="beat-bar" data-s="15" id="b15"></div>
+      <div class="beat-label">:15</div>
+    </div>
+    <div class="beat">
+      <div class="beat-bar" data-s="30" id="b30"></div>
+      <div class="beat-label">:30</div>
+    </div>
+    <div class="beat">
+      <div class="beat-bar" data-s="45" id="b45"></div>
+      <div class="beat-label">:45</div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button class="btn btn-main" id="mainBtn" onclick="onMainClick()">Start</button>
+    <button class="btn btn-reset" onclick="resetTimer()">Reset</button>
+  </div>
+
+  <div class="min-dots" id="minDots"></div>
+  <div class="status" id="status">Ready</div>
+
+  <div class="legend">
+    <div class="legend-item">
+      <div class="legend-swatch" style="background:var(--accent)"></div>
+      <span>:15 &amp; :45 — ping</span>
+    </div>
+    <div class="legend-item">
+      <div class="legend-swatch" style="background:var(--teal)"></div>
+      <span>:30 — chime</span>
+    </div>
+    <div class="legend-item">
+      <div class="legend-swatch" style="background:#f0c060;border-radius:50%"></div>
+      <span>:00 — bell + voice</span>
+    </div>
+  </div>
+
+<script>
+// ── Audio ───────────────────────────────────────────────────────────────────
+let _ctx = null;
+function ac() {
+  if (!_ctx) {
+    const Ctor = window.AudioContext || window.webkitAudioContext;
+    if (!Ctor) return null;
+    _ctx = new Ctor();
+  }
+  // Resume if browser auto-suspended (required on iOS and some Chrome policies)
+  if (_ctx.state === 'suspended') _ctx.resume();
+  return _ctx;
+}
+
+// Unlock AudioContext on first touch (iOS Safari requires this)
+document.addEventListener('touchstart', function unlock() {
+  ac();
+  document.removeEventListener('touchstart', unlock);
+}, { passive: true });
+
+// Resume AudioContext when tab becomes visible again
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && _ctx) _ctx.resume();
+});
+
+function tone(freq, dur, vol = 0.4, type = 'sine', delay = 0) {
+  const c = ac();
+  if (!c) return;
+  try {
+    const o = c.createOscillator(), g = c.createGain();
+    o.connect(g); g.connect(c.destination);
+    o.type = type; o.frequency.value = freq;
+    const t = c.currentTime + delay;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.001, t + Math.max(dur, 0.05));
+    o.start(t); o.stop(t + dur + 0.08);
+  } catch(e) { /* silently ignore audio errors */ }
+}
+
+// :15 & :45 — short high ping
+function soundPing() {
+  tone(900, 0.13, 0.40);
+  tone(1200, 0.07, 0.18, 'sine', 0.04);
+}
+
+// :30 — two-note chime
+function soundChime() {
+  tone(660, 0.16, 0.35, 'sine', 0.00);
+  tone(880, 0.16, 0.35, 'sine', 0.22);
+}
+
+// Minute mark — rich bell
+function soundBell() {
+  tone(523,  1.6, 0.50);        // C5 fundamental
+  tone(784,  0.9, 0.20);        // G5
+  tone(1047, 0.5, 0.10);        // C6
+}
+
+// ── Speech synthesis ────────────────────────────────────────────────────────
+let _speechUnlocked = false;
+
+// Pre-warm speech synthesis within a user gesture (required on iOS)
+function unlockSpeech() {
+  if (!window.speechSynthesis || _speechUnlocked) return;
+  const u = new SpeechSynthesisUtterance('');
+  u.volume = 0;
+  window.speechSynthesis.speak(u);
+  _speechUnlocked = true;
+}
+
+function speak(txt) {
+  if (!window.speechSynthesis) return;
+  const doSpeak = () => {
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(txt);
+    u.rate = 0.88; u.pitch = 1.05;
+    window.speechSynthesis.speak(u);
+  };
+  // Firefox and some browsers need voices to be loaded first
+  if (window.speechSynthesis.getVoices().length > 0) {
+    doSpeak();
+  } else {
+    window.speechSynthesis.addEventListener('voiceschanged', doSpeak, { once: true });
+  }
+}
+
+// Kick off voice loading early (Firefox lazy-loads voices)
+if (window.speechSynthesis) window.speechSynthesis.getVoices();
+
+// ── Ring constants ──────────────────────────────────────────────────────────
+const R_OUT = 116, R_IN = 98;
+const C_OUT = 2 * Math.PI * R_OUT;
+const C_IN  = 2 * Math.PI * R_IN;
+const $po   = document.getElementById('progOuter');
+const $pi   = document.getElementById('progInner');
+$po.style.strokeDasharray = C_OUT;
+$pi.style.strokeDasharray = C_IN;
+
+// ── State ───────────────────────────────────────────────────────────────────
+let totalSec  = 60;
+let elapsed   = 0;
+let pausedAt  = 0;
+let startTime = null;
+let tickId    = null;
+let lastSec   = -1;
+let state     = 'idle'; // idle | running | paused | done
+
+// ── Render ──────────────────────────────────────────────────────────────────
+function render() {
+  const m = Math.floor(elapsed / 60);
+  const s = elapsed % 60;
+  document.getElementById('timeDisplay').textContent =
+    String(m).padStart(2,'0') + ':' + String(s).padStart(2,'0');
+
+  const pct      = totalSec > 0 ? elapsed / totalSec : 0;
+  const secInMin = elapsed % 60;
+
+  // Outer ring — overall progress
+  $po.style.strokeDashoffset = C_OUT * (1 - pct);
+  const hue = Math.round(260 - pct * 120);
+  $po.style.stroke = `hsl(${hue},72%,62%)`;
+
+  // Inner ring — within-minute progress
+  $pi.style.strokeDashoffset = C_IN * (1 - secInMin / 60);
+
+  // Beat bar fill
+  document.getElementById('b15').classList.toggle('lit', secInMin >= 15);
+  document.getElementById('b30').classList.toggle('lit', secInMin >= 30);
+  document.getElementById('b45').classList.toggle('lit', secInMin >= 45);
+}
+
+function flash(id) {
+  const el = document.getElementById(id);
+  el.classList.remove('zap');
+  void el.offsetWidth;
+  el.classList.add('zap');
+}
+
+function addMinDot() {
+  const d = document.createElement('div');
+  d.className = 'min-dot';
+  document.getElementById('minDots').appendChild(d);
+}
+
+function setStatus(msg) { document.getElementById('status').textContent = msg; }
+function setBtn(label)  { document.getElementById('mainBtn').textContent = label; }
+
+// ── Tick ────────────────────────────────────────────────────────────────────
+function tick() {
+  elapsed = pausedAt + Math.round((Date.now() - startTime) / 1000);
+  if (elapsed === lastSec) { render(); return; }
+
+  for (let s = lastSec + 1; s <= elapsed; s++) processSecond(s);
+  lastSec = elapsed;
+  render();
+}
+
+function processSecond(s) {
+  if (s > totalSec) return;
+
+  const secInMin   = s % 60;
+  const minsPassed = Math.floor(s / 60);
+
+  if (s === totalSec) {
+    // Final tick
+    soundBell();
+    setTimeout(() => speak(
+      `${minsPassed} minute${minsPassed !== 1 ? 's' : ''}. Time's up!`
+    ), 650);
+    addMinDot();
+    setStatus(`✓ Done — ${minsPassed} min${minsPassed !== 1 ? 's' : ''} elapsed`);
+    state = 'done';
+    clearInterval(tickId); tickId = null;
+    setBtn('Restart');
+    return;
+  }
+
+  if (secInMin === 15)                       { soundPing();  flash('b15'); }
+  else if (secInMin === 45)                  { soundPing();  flash('b45'); }
+  else if (secInMin === 30)                  { soundChime(); flash('b30'); }
+  else if (secInMin === 0 && minsPassed > 0) {
+    soundBell();
+    setTimeout(() => speak(`${minsPassed} minute${minsPassed !== 1 ? 's' : ''}`), 650);
+    addMinDot();
+  }
+}
+
+// ── Controls ─────────────────────────────────────────────────────────────────
+function onMainClick() {
+  unlockSpeech(); // pre-warm TTS within this user gesture
+  if (state === 'running') { pauseTimer(); }
+  else if (state === 'paused') { resumeTimer(); }
+  else { // idle or done
+    if (state === 'done') fullReset();
+    startTimer();
+  }
+}
+
+function startTimer() {
+  ac(); // create audio context on user gesture
+  if (elapsed === 0) {
+    const mins = Math.max(1, parseInt(document.getElementById('minInput').value) || 1);
+    document.getElementById('minInput').value = mins;
+    totalSec = mins * 60;
+  }
+  startTime = Date.now();
+  pausedAt  = elapsed;
+  lastSec   = elapsed - 1;
+  state     = 'running';
+  setBtn('Pause');
+  setStatus('Running…');
+  tickId = setInterval(tick, 200);
+}
+
+function pauseTimer() {
+  clearInterval(tickId); tickId = null;
+  pausedAt = elapsed;
+  state    = 'paused';
+  setBtn('Resume');
+  setStatus('Paused');
+}
+
+function resumeTimer() {
+  startTime = Date.now();
+  lastSec   = elapsed - 1;
+  state     = 'running';
+  setBtn('Pause');
+  setStatus('Running…');
+  tickId = setInterval(tick, 200);
+}
+
+function fullReset() {
+  clearInterval(tickId); tickId = null;
+  elapsed = 0; pausedAt = 0; startTime = null; lastSec = -1;
+  document.getElementById('minDots').innerHTML = '';
+  ['b15','b30','b45'].forEach(id => {
+    const el = document.getElementById(id);
+    el.classList.remove('lit','zap');
+  });
+  $po.style.stroke = 'var(--accent)';
+}
+
+function resetTimer() {
+  fullReset();
+  state = 'idle';
+  const mins = Math.max(1, parseInt(document.getElementById('minInput').value) || 1);
+  totalSec   = mins * 60;
+  setBtn('Start');
+  setStatus('Ready');
+  render();
+}
+
+// Update display when input changes (only when idle)
+document.getElementById('minInput').addEventListener('input', () => {
+  if (state === 'idle') {
+    const mins = Math.max(1, parseInt(document.getElementById('minInput').value) || 1);
+    totalSec   = mins * 60;
+    render();
+  }
+});
+
+// Initial paint
+render();
+</script>
+</body>
+</html>
